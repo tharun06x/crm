@@ -1,0 +1,66 @@
+# Frappe CRM for internal testing on an Oracle Cloud Always Free ARM VM.
+# Only Caddy is reachable from outside (ports 80/443). MariaDB and Redis publish
+# no ports. The Frappe ports are bound to 127.0.0.1 so only Caddy can reach them.
+name: crm-oracle
+
+services:
+  mariadb:
+    image: mariadb:10.8
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  frappe:
+    image: frappe/bench:latest
+    restart: unless-stopped
+    depends_on:
+      - mariadb
+      - redis
+    working_dir: /home/frappe
+    command: bash /config/entrypoint.sh
+    environment:
+      SITE_NAME: ${SITE_NAME:?set SITE_NAME in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      FRAPPE_BRANCH: ${FRAPPE_BRANCH:-develop}
+      CRM_REPO: ${CRM_REPO:-https://github.com/tharun06x/crm}
+      CRM_BRANCH: ${CRM_BRANCH:-develop}
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-0}
+      MUTE_EMAILS: ${MUTE_EMAILS:-1}
+    volumes:
+      - ./entrypoint.sh:/config/entrypoint.sh:ro
+      # Mount at /home/frappe (not /home/frappe/frappe-bench) so Docker copies the
+      # image's frappe-owned home directory into the volume on first use.
+      - bench-data:/home/frappe
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:9000:9000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # Host networking lets Caddy reach 127.0.0.1:8000/9000 and bind ports 80/443.
+    network_mode: host
+    environment:
+      SITE_NAME: ${SITE_NAME:?set SITE_NAME in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mariadb-data:
+  bench-data:
+  caddy-data:
+  caddy-config:

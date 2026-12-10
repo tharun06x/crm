@@ -1,0 +1,12 @@
+{$SITE_NAME} {
+	encode zstd gzip
+
+	# Realtime updates go to the socket.io server on port 9000.
+	handle /socket.io/* {
+		reverse_proxy 127.0.0.1:9000
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}
